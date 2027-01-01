@@ -1,0 +1,104 @@
+name: Package Gene Expansion Textures
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/package-textures.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure Pillow is available
+        run: python3 -m pip install --quiet pillow
+
+      - name: Inspect and package PNG files
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import csv
+          import zipfile
+
+          root = Path(".")
+          folders = [
+              "01_universal_aura",
+              "02_body_coat",
+              "03_crystal_armor_hard",
+              "04_glow_light",
+              "05_appendage_organ",
+          ]
+
+          files = sorted(
+              p for folder in folders
+              for p in (root / folder).glob("*.png")
+          )
+
+          report = []
+          for path in files:
+              try:
+                  with Image.open(path) as im:
+                      im.load()
+                      report.append({
+                          "file": str(path),
+                          "format": im.format,
+                          "width": im.width,
+                          "height": im.height,
+                          "mode": im.mode,
+                          "has_alpha": (
+                              "A" in im.getbands()
+                              or "transparency" in im.info
+                          ),
+                          "valid": im.format == "PNG"
+                      })
+              except Exception as e:
+                  report.append({
+                      "file": str(path),
+                      "format": "ERROR",
+                      "width": 0,
+                      "height": 0,
+                      "mode": "",
+                      "has_alpha": False,
+                      "valid": False
+                  })
+                  print(f"ERROR: {path}: {e}")
+
+          fieldnames = [
+              "file", "format", "width", "height", "mode", "has_alpha", "valid"
+          ]
+          with open("inspection_report.csv", "w", newline="",
+                    encoding="utf-8-sig") as f:
+              writer = csv.DictWriter(f, fieldnames=fieldnames)
+              writer.writeheader()
+              writer.writerows(report)
+
+          with zipfile.ZipFile(
+              "GeneExpansion_02B_Source.zip", "w",
+              zipfile.ZIP_DEFLATED
+          ) as z:
+              for folder in folders:
+                  for path in sorted((root / folder).glob("*.png")):
+                      z.write(path, path.as_posix())
+              z.write("inspection_report.csv")
+
+          print(f"PNG files found: {len(files)}")
+          print(f"PNG files valid: {sum(x['valid'] for x in report)}")
+          print("Package created.")
+          PY
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeneExpansion-02B-Source
+          path: |
+            GeneExpansion_02B_Source.zip
+            inspection_report.csv
+          retention-days: 7
