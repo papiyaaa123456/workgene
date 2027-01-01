@@ -7,7 +7,7 @@ on:
       - ".github/workflows/package-textures.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -93,6 +93,23 @@ jobs:
           print(f"PNG files valid: {sum(x['valid'] for x in report)}")
           print("Package created.")
           PY
+
+      - name: Publish source package to repository
+        run: |
+          mkdir -p 02b-output
+          cp GeneExpansion_02B_Source.zip 02b-output/
+          cp inspection_report.csv 02b-output/
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add 02b-output/
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish Gene Expansion 02B source textures"
+            git push
+          else
+            echo "No changes to publish."
+          fi
 
       - name: Upload package
         uses: actions/upload-artifact@v4
